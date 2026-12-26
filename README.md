@@ -4,9 +4,9 @@
 
 [![Project Status: Active](https://img.shields.io/badge/Project%20Status-Active-brightgreen)](https://github.com/abkd1211/african-markets-api)
 [![Tech Stack](https://img.shields.io/badge/Stack-Next.js%20%7C%20Node.js%20%7C%20TS-blue)](https://github.com/abkd1211/african-markets-api)
-[![Markets Support](https://img.shields.io/badge/Markets-GSE%20%7C%20NGX%20%7C%20NSE-orange)](https://github.com/abkd1211/african-markets-api)
+[![Markets Support](https://img.shields.io/badge/Markets-GSE%20%7C%20NGX%20%7C%20JSE%20%7C%20NSE%20Kenya-orange)](https://github.com/abkd1211/african-markets-api)
 
-**African Markets** is a high-performance, developer-first platform designed to bridge the data gap in African stock exchanges. It provides real-time and historical data for the **Ghana Stock Exchange (GSE)**, the **Nigerian Exchange (NGX)**, and the **Nairobi Securities Exchange (NSE — Kenya)**, offering both a premium web dashboard and a robust API for builders.
+**African Markets** is a high-performance, developer-first platform designed to bridge the data gap in African stock exchanges. It provides real-time and historical data for the **Ghana Stock Exchange (GSE)**, the **Nigerian Exchange (NGX)**, the **Johannesburg Stock Exchange (JSE — South Africa)**, and the **Nairobi Securities Exchange (NSE — Kenya)**, offering both a premium web dashboard and a robust API for builders.
 
 ---
 
@@ -86,9 +86,10 @@ npm run dev
 
 | Exchange | Country | Status | Ticker Count |
 | :--- | :--- | :--- | :--- |
-| **GSE** | Ghana | ✅ Live | 30+ |
-| **NGX** | Nigeria | ✅ Live | 140+ |
-| **NSE** | Kenya | ✅ Live | 70+ |
+| **GSE** | Ghana | ✅ Live | 35+ |
+| **NGX** | Nigeria | ✅ Live | 145+ |
+| **JSE** | South Africa | ✅ Live | 450+ |
+| **NSE** | Kenya (Nairobi) | ✅ Live | 70+ |
 | **BRVM** | West Africa | 🏗 Planned | - |
 
 ---

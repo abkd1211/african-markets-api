@@ -20,6 +20,7 @@ interface Props {
 const EXCHANGE_CURRENCIES: Record<ExchangeCode, string> = {
   GSE: "GHS",
   NGX: "NGN",
+  JSE: "ZAR",
   NSE: "KES",
 };
 
@@ -44,6 +45,8 @@ export function TickerPageClient({ symbol, exchange, initialHistory, initialProf
             ? await api.gse.history(slug, range)
             : exchange === "NGX"
             ? await api.ngx.history(slug, range)
+            : exchange === "JSE"
+            ? await api.jse.history(slug, range)
             : await api.nse.history(slug, range);
         setHistory(data);
       } finally {

@@ -10,18 +10,21 @@ interface Props {
 const CURRENCY_SYMBOLS: Record<ExchangeCode, string> = {
   GSE: "GH₵",
   NGX: "₦",
+  JSE: "R",
   NSE: "KSh",
 };
 
 const CURRENCY_CODES: Record<ExchangeCode, string> = {
   GSE: "GHS",
   NGX: "NGN",
+  JSE: "ZAR",
   NSE: "KES",
 };
 
 function fetchExchangeHistory(ex: ExchangeCode, symbol: string, range: string) {
   if (ex === "GSE") return api.gse.history(symbol, range);
   if (ex === "NGX") return api.ngx.history(symbol, range);
+  if (ex === "JSE") return api.jse.history(symbol, range);
   return api.nse.history(symbol, range);
 }
 

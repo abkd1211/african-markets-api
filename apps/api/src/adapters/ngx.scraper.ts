@@ -28,23 +28,36 @@ export async function fetchNgxSnapshot(force = false): Promise<NgxSnapshot> {
 
   console.log("[NGX] Starting fetch...");
   try {
-    const page1Url = `${AF_BASE}/ngx/`;
-    const page1 = await fetchUrlWithScraperFallback(page1Url, "text");
-    const page1Html = String(page1.body);
-
-    const overview = parseAfxMarketOverview(page1Html);
+    const startUrl = `${AF_BASE}/ngx/`;
+    const visited = new Set<string>();
+    const queue: string[] = [startUrl];
     const bySymbol = new Map<string, NgxTicker>();
+    let overview = {
+      all_share_index: null as number | null,
+      index_change_pct: null as number | null,
+      market_cap: null as string | null,
+    };
 
-    for (const ticker of parseAfxTickerRows(page1Html, "NGN")) {
-      bySymbol.set(ticker.symbol, ticker);
-    }
+    while (queue.length > 0 && visited.size < 6) {
+      const currentUrl = queue.shift()!;
+      if (visited.has(currentUrl)) continue;
+      visited.add(currentUrl);
 
-    // Dynamically follow pagination (e.g., ?page=2); scraper.client handles host spacing
-    const nextPages = parseAfxPaginationUrls(page1Html, page1Url);
-    for (const pageUrl of nextPages) {
-      const pageRes = await fetchUrlWithScraperFallback(pageUrl, "text");
-      for (const ticker of parseAfxTickerRows(String(pageRes.body), "NGN")) {
+      const pageRes = await fetchUrlWithScraperFallback(currentUrl, "text");
+      const html = String(pageRes.body);
+
+      if (visited.size === 1) {
+        overview = parseAfxMarketOverview(html);
+      }
+
+      for (const ticker of parseAfxTickerRows(html, "NGN")) {
         bySymbol.set(ticker.symbol, ticker);
+      }
+
+      for (const nextUrl of parseAfxPaginationUrls(html, currentUrl)) {
+        if (!visited.has(nextUrl) && !queue.includes(nextUrl)) {
+          queue.push(nextUrl);
+        }
       }
     }
 

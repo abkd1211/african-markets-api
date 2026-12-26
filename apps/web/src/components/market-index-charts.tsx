@@ -23,11 +23,16 @@ const INDEX_META: Record<
   NGX: {
     tabLabel: "NGX (Nigeria)",
     title: "NGX All-Share Index (ASI)",
-    fallbackCap: "NGN 55.4T",
+    fallbackCap: "NGN 220.4T",
+  },
+  JSE: {
+    tabLabel: "JSE (South Africa)",
+    title: "FTSE/JSE All Share Index (J203)",
+    fallbackCap: "ZAR 24.14T",
   },
   NSE: {
     tabLabel: "NSE (Kenya)",
-    title: "NSE All-Share Index (NASI)",
+    title: "Nairobi All-Share Index (NASI)",
     fallbackCap: "KES 4.01T",
   },
 };
@@ -47,6 +52,8 @@ export function MarketIndexCharts({ marketCaps }: Props) {
         ? api.gse.history("gse-ci", "All")
         : activeTab === "NGX"
         ? api.ngx.history("asi", "All")
+        : activeTab === "JSE"
+        ? api.jse.history("j203", "All")
         : api.nse.history("nasi", "All");
 
     request
@@ -93,11 +100,11 @@ export function MarketIndexCharts({ marketCaps }: Props) {
           <h2 className="text-lg font-semibold tracking-tight">Market Performance</h2>
         </div>
         <div className="flex bg-bg-secondary p-1 rounded-lg border border-border-subtle flex-wrap">
-          {(["GSE", "NGX", "NSE"] as ExchangeCode[]).map((ex) => (
+          {(["GSE", "NGX", "JSE", "NSE"] as ExchangeCode[]).map((ex) => (
             <button
               key={ex}
               onClick={() => setActiveTab(ex)}
-              className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-all ${
                 activeTab === ex
                   ? "bg-bg-primary text-gold-500 shadow-sm"
                   : "text-text-tertiary hover:text-text-secondary"

@@ -1,7 +1,10 @@
-const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
-async function fetcher<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { next: { revalidate: 30 } });
+async function fetcher<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    next: { revalidate: 30 },
+    ...init,
+  });
   if (!res.ok) throw new Error(`API error: ${res.status} ${path}`);
   return res.json();
 }
@@ -19,6 +22,12 @@ export const api = {
     summary: () => fetcher<import("@/types/market").NgxSummary>("/api/v1/markets/ngx/summary"),
     movers:  (limit = 5) => fetcher<import("@/types/market").TopMovers>("/api/v1/markets/ngx/movers?limit=" + limit),
     history: (s: string, range = "1Y") => fetcher<import("@/types/market").HistoricalData>(`/api/v1/history/ngx/${s}?range=${range}`),
+  },
+  jse: {
+    live:    () => fetcher<import("@/types/market").JseSnapshot>("/api/v1/markets/jse/live"),
+    summary: () => fetcher<import("@/types/market").JseSummary>("/api/v1/markets/jse/summary"),
+    movers:  (limit = 5) => fetcher<import("@/types/market").TopMovers>("/api/v1/markets/jse/movers?limit=" + limit),
+    history: (s: string, range = "1Y") => fetcher<import("@/types/market").HistoricalData>(`/api/v1/history/jse/${s}?range=${range}`),
   },
   nse: {
     live:    () => fetcher<import("@/types/market").NseSnapshot>("/api/v1/markets/nse/live"),

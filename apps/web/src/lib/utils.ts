@@ -8,6 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 const CURRENCY_LOCALES: Record<string, string> = {
   GHS: "en-GH",
   NGN: "en-NG",
+  ZAR: "en-ZA",
   KES: "en-KE",
 };
 

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { fetchGseHistory } from "../adapters/gse.scraper";
 import { fetchNgxHistory } from "../adapters/ngx.scraper";
+import { fetchJseHistory } from "../adapters/jse.scraper";
 import { fetchNseHistory } from "../adapters/nse.scraper";
 
 const router = Router();
@@ -30,6 +31,23 @@ router.get("/ngx/:symbol", async (req: Request, res: Response) => {
     const normalizedSymbol = symbol.toLowerCase() === "asi" ? "asi" : symbol;
 
     const history = await fetchNgxHistory(normalizedSymbol);
+    const filtered = filterByRange(history.data, range);
+    res.json({ ...history, data: filtered, range });
+  } catch (err) {
+    res.status(404).json({ error: "Historical data not found", symbol: req.params.symbol });
+  }
+});
+
+// GET /api/v1/history/jse/:symbol?range=1M|3M|6M|1Y|all
+router.get("/jse/:symbol", async (req: Request, res: Response) => {
+  try {
+    const symbol = req.params.symbol as string;
+    const range = (req.query.range as string) || "1Y";
+
+    const lower = symbol.toLowerCase();
+    const normalizedSymbol = lower === "j203" || lower === "alsh" ? "j203" : symbol;
+
+    const history = await fetchJseHistory(normalizedSymbol);
     const filtered = filterByRange(history.data, range);
     res.json({ ...history, data: filtered, range });
   } catch (err) {

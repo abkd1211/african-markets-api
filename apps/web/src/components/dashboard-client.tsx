@@ -14,6 +14,7 @@ import type {
   MarketSummary,
   TopMovers,
   NgxSnapshot,
+  JseSnapshot,
   NseSnapshot,
   Ticker,
 } from "@/types/market";
@@ -31,13 +32,15 @@ interface Props {
   initialGseSummary: MarketSummary;
   initialGseMovers: TopMovers;
   initialNgxSnapshot: NgxSnapshot;
+  initialJseSnapshot: JseSnapshot;
   initialNseSnapshot: NseSnapshot;
 }
 
 const EXCHANGE_NAMES: Record<ExchangeCode, string> = {
   GSE: "Ghana Stock Exchange",
   NGX: "Nigerian Exchange",
-  NSE: "Nairobi Securities Exchange",
+  JSE: "Johannesburg Stock Exchange",
+  NSE: "Nairobi Securities Exchange (Kenya)",
 };
 
 function buildSummaryFromSnapshot(
@@ -64,6 +67,7 @@ export function DashboardClient({
   initialGseSummary,
   initialGseMovers,
   initialNgxSnapshot,
+  initialJseSnapshot,
   initialNseSnapshot,
 }: Props) {
   const [activeExchange, setActiveExchange] = useState<ExchangeCode>("GSE");
@@ -71,23 +75,26 @@ export function DashboardClient({
   const [gseSummary, setGseSummary] = useState(initialGseSummary);
   const [, setGseMovers] = useState(initialGseMovers);
   const [ngxSnapshot, setNgxSnapshot] = useState(initialNgxSnapshot);
+  const [jseSnapshot, setJseSnapshot] = useState(initialJseSnapshot);
   const [nseSnapshot, setNseSnapshot] = useState(initialNseSnapshot);
   const [refreshing, setRefreshing] = useState(false);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [gs, gsum, gm, ns, kes] = await Promise.allSettled([
+      const [gs, gsum, gm, ns, js, kes] = await Promise.allSettled([
         api.gse.live(),
         api.gse.summary(),
         api.gse.movers(),
         api.ngx.live(),
+        api.jse.live(),
         api.nse.live(),
       ]);
       if (gs.status === "fulfilled") setGseSnapshot(gs.value);
       if (gsum.status === "fulfilled") setGseSummary(gsum.value);
       if (gm.status === "fulfilled") setGseMovers(gm.value);
       if (ns.status === "fulfilled") setNgxSnapshot(ns.value);
+      if (js.status === "fulfilled") setJseSnapshot(js.value);
       if (kes.status === "fulfilled") setNseSnapshot(kes.value);
     } finally {
       setRefreshing(false);
@@ -113,6 +120,16 @@ export function DashboardClient({
           volume: t.volume,
           currency: t.currency,
         }))
+      : activeExchange === "JSE"
+      ? jseSnapshot.tickers.map((t) => ({
+          symbol: t.symbol,
+          name: t.name,
+          price: t.price,
+          change: t.change,
+          change_pct: t.change_pct,
+          volume: t.volume,
+          currency: t.currency,
+        }))
       : nseSnapshot.tickers.map((t) => ({
           symbol: t.symbol,
           name: t.name,
@@ -128,6 +145,8 @@ export function DashboardClient({
       ? gseSummary
       : activeExchange === "NGX"
       ? buildSummaryFromSnapshot("NGX", ngxSnapshot)
+      : activeExchange === "JSE"
+      ? buildSummaryFromSnapshot("JSE", jseSnapshot)
       : buildSummaryFromSnapshot("NSE", nseSnapshot);
 
   // Top movers for the active exchange
@@ -179,6 +198,7 @@ export function DashboardClient({
         <MarketIndexCharts
           marketCaps={{
             NGX: ngxSnapshot.market_cap ?? null,
+            JSE: jseSnapshot.market_cap ?? null,
             NSE: nseSnapshot.market_cap ?? null,
           }}
         />
@@ -190,6 +210,7 @@ export function DashboardClient({
             onChange={setActiveExchange}
             gseStatus={gseSummary.status}
             ngxStatus={ngxSnapshot.status}
+            jseStatus={jseSnapshot.status}
             nseStatus={nseSnapshot.status}
           />
           <div>

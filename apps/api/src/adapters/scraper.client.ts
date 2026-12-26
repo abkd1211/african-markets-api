@@ -21,6 +21,19 @@ const hostQueues = new Map<string, Promise<unknown>>();
 const hostNextAllowedAt = new Map<string, number>();
 const inFlightRequests = new Map<string, Promise<FetchResult>>();
 
+const scraperStats = {
+  proxySuccess: 0,
+  proxyFailed: 0,
+  directSuccess: 0,
+  directFailed: 0,
+  rateLimited429: 0,
+  deduplicatedHits: 0,
+};
+
+export function getScraperStats() {
+  return { ...scraperStats };
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -172,6 +185,7 @@ async function fetchDirect(
     });
 
     if (response.statusCode === 429) {
+      scraperStats.rateLimited429++;
       const cooldownMs = parseRetryAfterMs(response.headers?.["retry-after"]);
       hostNextAllowedAt.set(hostname, Date.now() + cooldownMs);
       throw new Error(`HTTP 429 Too Many Requests (backing off ${Math.round(cooldownMs / 1000)}s)`);
@@ -181,12 +195,14 @@ async function fetchDirect(
       throw new Error(`HTTP ${response.statusCode}: ${String(response.body).slice(0, 160)}`);
     }
 
+    scraperStats.directSuccess++;
     return {
       statusCode: response.statusCode,
       body: parseBodyIfJson(String(response.body), responseType),
       headers: response.headers,
     };
   } catch (err: any) {
+    scraperStats.directFailed++;
     throw new Error(`direct fetch failed: ${err?.message ?? String(err)}`);
   }
 }
@@ -213,11 +229,13 @@ async function executeFetchWithFallback(
       const bodyText = String(response.body ?? "");
 
       if (response.statusCode === 429) {
+        scraperStats.rateLimited429++;
         const cooldownMs = parseRetryAfterMs(response.headers?.["retry-after"]);
         hostNextAllowedAt.set(hostname, Date.now() + cooldownMs);
       }
 
       if (!isBlockedProxyResponse(response.statusCode, bodyText)) {
+        scraperStats.proxySuccess++;
         return {
           statusCode: response.statusCode,
           body: parseBodyIfJson(bodyText, responseType),
@@ -225,11 +243,13 @@ async function executeFetchWithFallback(
         };
       }
 
+      scraperStats.proxyFailed++;
       lastProxyError = new Error(
         `[scraper] Proxy response blocked (${response.statusCode}) for key ${apiKey.slice(0, 8)}...`
       );
       console.warn(lastProxyError.message);
     } catch (err: any) {
+      scraperStats.proxyFailed++;
       const message = err?.message ?? String(err);
       lastProxyError = new Error(
         `[scraper] Proxy fetch failed for key ${apiKey.slice(0, 8)}...: ${message}`
@@ -261,6 +281,7 @@ export async function fetchUrlWithScraperFallback(
   const dedupeKey = `${responseType}:${targetUrl}`;
   const existing = inFlightRequests.get(dedupeKey);
   if (existing) {
+    scraperStats.deduplicatedHits++;
     return existing;
   }
 

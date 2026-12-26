@@ -16,6 +16,7 @@ type SortKey = "symbol" | "price" | "change_pct" | "volume";
 const EXCHANGE_CURRENCIES: Record<ExchangeCode, string> = {
   GSE: "GHS",
   NGX: "NGN",
+  JSE: "ZAR",
   NSE: "KES",
 };
 

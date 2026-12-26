@@ -7,14 +7,23 @@ interface Props {
   onChange: (exchange: ExchangeCode) => void;
   gseStatus: "OPEN" | "CLOSED";
   ngxStatus: "OPEN" | "CLOSED";
+  jseStatus: "OPEN" | "CLOSED";
   nseStatus: "OPEN" | "CLOSED";
 }
 
-export function ExchangeTabs({ active, onChange, gseStatus, ngxStatus, nseStatus }: Props) {
+export function ExchangeTabs({
+  active,
+  onChange,
+  gseStatus,
+  ngxStatus,
+  jseStatus,
+  nseStatus,
+}: Props) {
   const tabs = [
     { id: "GSE" as const, label: "Ghana Stock Exchange", short: "GSE", status: gseStatus, flag: "🇬🇭" },
     { id: "NGX" as const, label: "Nigerian Exchange", short: "NGX", status: ngxStatus, flag: "🇳🇬" },
-    { id: "NSE" as const, label: "Nairobi Securities Exchange", short: "NSE", status: nseStatus, flag: "🇰🇪" },
+    { id: "JSE" as const, label: "Johannesburg Stock Exchange", short: "JSE", status: jseStatus, flag: "🇿🇦" },
+    { id: "NSE" as const, label: "Nairobi Securities Exchange (Kenya)", short: "NSE · KE", status: nseStatus, flag: "🇰🇪" },
   ];
 
   return (

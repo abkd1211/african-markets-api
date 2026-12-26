@@ -1,4 +1,4 @@
-export type ExchangeCode = "GSE" | "NGX" | "NSE";
+export type ExchangeCode = "GSE" | "NGX" | "JSE" | "NSE";
 
 export interface Ticker {
   symbol: string;
@@ -78,6 +78,41 @@ export interface NgxSnapshot {
 
 export interface NgxSummary {
   exchange: "NGX";
+  status: "OPEN" | "CLOSED";
+  last_updated: string;
+  total_listed: number;
+  active_tickers: number;
+  gainers: number;
+  losers: number;
+  unchanged: number;
+  total_volume: number;
+  all_share_index: number | null;
+  index_change_pct: number | null;
+  market_cap?: string | null;
+}
+
+export interface JseTicker {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  change_pct: number;
+  volume: number;
+  currency: "ZAR";
+}
+
+export interface JseSnapshot {
+  exchange: "JSE";
+  status: "OPEN" | "CLOSED";
+  last_updated: string;
+  all_share_index?: number | null;
+  index_change_pct?: number | null;
+  market_cap?: string | null;
+  tickers: JseTicker[];
+}
+
+export interface JseSummary {
+  exchange: "JSE";
   status: "OPEN" | "CLOSED";
   last_updated: string;
   total_listed: number;
