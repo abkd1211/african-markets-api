@@ -215,32 +215,4 @@ export const cache = {
   getStaleNseHistory(symbol: string) {
     return nseHistory.get(symbol.toUpperCase())?.data ?? null;
   },
-
-  // Health snapshot for /health and /monitor
-  getCacheHealth() {
-    return {
-      GSE: {
-        tickers: gseSnapshot.data.tickers.length,
-        status: gseSnapshot.data.status,
-        last_updated: gseSnapshot.ts > 0 ? gseSnapshot.data.last_updated : null,
-      },
-      NGX: {
-        tickers: ngxSnapshot.data.tickers.length,
-        status: ngxSnapshot.data.status,
-        last_updated: ngxSnapshot.ts > 0 ? ngxSnapshot.data.last_updated : null,
-      },
-      JSE: {
-        tickers: jseSnapshot.data.tickers.length,
-        status: jseSnapshot.data.status,
-        last_updated: jseSnapshot.ts > 0 ? jseSnapshot.data.last_updated : null,
-      },
-      NSE: {
-        tickers: nseSnapshot.data.tickers.length,
-        status: nseSnapshot.data.status,
-        last_updated: nseSnapshot.ts > 0 ? nseSnapshot.data.last_updated : null,
-      },
-      cached_histories: gseHistory.size + ngxHistory.size + jseHistory.size + nseHistory.size,
-      cached_profiles: gseProfiles.size,
-    };
-  },
 };

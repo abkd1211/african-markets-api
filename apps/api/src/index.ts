@@ -7,47 +7,18 @@ import ngxRouter from "./routes/ngx.router";
 import jseRouter from "./routes/jse.router";
 import nseRouter from "./routes/nse.router";
 import historyRouter from "./routes/history.router";
-import analyticsRouter from "./routes/analytics.router";
 import { fetchGseSnapshot, isGseOpen } from "./adapters/gse.adapter";
 import { fetchNgxSnapshot, isNgxOpen } from "./adapters/ngx.scraper";
 import { fetchJseSnapshot, isJseOpen } from "./adapters/jse.scraper";
 import { fetchNseSnapshot, isNseOpen } from "./adapters/nse.scraper";
 import { getRateLimitStatus } from "./adapters/scraper.client";
 import { cache } from "./cache/market.cache";
-import { hashVisitor, recordApiRequest } from "./analytics/traffic.store";
-import { MONITOR_HTML } from "./analytics/monitor.html";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: "16kb" }));
-
-// Lightweight API traffic telemetry middleware
-app.use((req, res, next) => {
-  const path = req.path;
-  if (path.startsWith("/api/v1/analytics") || path === "/health" || path === "/monitor") {
-    return next();
-  }
-  const start = process.hrtime.bigint();
-  res.on("finish", () => {
-    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
-    const forwarded = req.headers["x-forwarded-for"];
-    const ip =
-      typeof forwarded === "string" && forwarded.length > 0
-        ? forwarded.split(",")[0].trim()
-        : req.socket.remoteAddress || "unknown";
-    const ua = String(req.headers["user-agent"] || "");
-    recordApiRequest({
-      method: req.method,
-      path: req.originalUrl || path,
-      status: res.statusCode,
-      durationMs,
-      visitorHash: hashVisitor(ip, ua),
-    });
-  });
-  next();
-});
+app.use(express.json());
 
 // Routes
 app.use("/api/v1/markets/gse", marketsRouter);
@@ -55,15 +26,6 @@ app.use("/api/v1/markets/ngx", ngxRouter);
 app.use("/api/v1/markets/jse", jseRouter);
 app.use("/api/v1/markets/nse", nseRouter);
 app.use("/api/v1/history", historyRouter);
-app.use("/api/v1/analytics", analyticsRouter);
-
-// Standalone ultra-light traffic monitor (hosted on the API server, NOT the public market site)
-app.get("/monitor", (_req, res) => {
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("X-Robots-Tag", "noindex, nofollow");
-  res.setHeader("Cache-Control", "no-store");
-  res.send(MONITOR_HTML);
-});
 
 // Health
 app.get("/health", (_, res) => {
