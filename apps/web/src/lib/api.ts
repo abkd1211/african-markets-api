@@ -20,4 +20,10 @@ export const api = {
     movers:  (limit = 5) => fetcher<import("@/types/market").TopMovers>("/api/v1/markets/ngx/movers?limit=" + limit),
     history: (s: string, range = "1Y") => fetcher<import("@/types/market").HistoricalData>(`/api/v1/history/ngx/${s}?range=${range}`),
   },
+  nse: {
+    live:    () => fetcher<import("@/types/market").NseSnapshot>("/api/v1/markets/nse/live"),
+    summary: () => fetcher<import("@/types/market").NseSummary>("/api/v1/markets/nse/summary"),
+    movers:  (limit = 5) => fetcher<import("@/types/market").TopMovers>("/api/v1/markets/nse/movers?limit=" + limit),
+    history: (s: string, range = "1Y") => fetcher<import("@/types/market").HistoricalData>(`/api/v1/history/nse/${s}?range=${range}`),
+  },
 };

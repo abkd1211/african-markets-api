@@ -1,5 +1,8 @@
+export type ExchangeCode = "GSE" | "NGX" | "NSE";
+
 export interface Ticker {
   symbol: string;
+  name?: string;
   price: number;
   change: number;
   change_pct: number;
@@ -80,6 +83,9 @@ export interface NgxSnapshot {
   exchange: "NGX";
   status: "OPEN" | "CLOSED";
   last_updated: string;
+  all_share_index?: number | null;
+  index_change_pct?: number | null;
+  market_cap?: string | null;
   tickers: NgxTicker[];
 }
 
@@ -95,4 +101,40 @@ export interface NgxSummary {
   total_volume: number;
   all_share_index: number | null;
   index_change_pct: number | null;
+  market_cap?: string | null;
+}
+
+export interface NseTicker {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  change_pct: number;
+  volume: number;
+  currency: "KES";
+}
+
+export interface NseSnapshot {
+  exchange: "NSE";
+  status: "OPEN" | "CLOSED";
+  last_updated: string;
+  all_share_index?: number | null;
+  index_change_pct?: number | null;
+  market_cap?: string | null;
+  tickers: NseTicker[];
+}
+
+export interface NseSummary {
+  exchange: "NSE";
+  status: "OPEN" | "CLOSED";
+  last_updated: string;
+  total_listed: number;
+  active_tickers: number;
+  gainers: number;
+  losers: number;
+  unchanged: number;
+  total_volume: number;
+  all_share_index: number | null;
+  index_change_pct: number | null;
+  market_cap?: string | null;
 }

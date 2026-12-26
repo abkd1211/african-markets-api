@@ -5,8 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const CURRENCY_LOCALES: Record<string, string> = {
+  GHS: "en-GH",
+  NGN: "en-NG",
+  KES: "en-KE",
+};
+
 export function formatPrice(price: number, currency = "GHS"): string {
-  return new Intl.NumberFormat("en-GH", {
+  const locale = CURRENCY_LOCALES[currency] ?? "en-US";
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     minimumFractionDigits: 2,
@@ -20,11 +27,11 @@ export function formatVolume(volume: number): string {
   return volume.toLocaleString();
 }
 
-export function formatMarketCap(cap: number | null): string {
+export function formatMarketCap(cap: number | null, currency = "GHS"): string {
   if (!cap) return "—";
-  if (cap >= 1_000_000_000) return `GHS ${(cap / 1_000_000_000).toFixed(2)}B`;
-  if (cap >= 1_000_000) return `GHS ${(cap / 1_000_000).toFixed(2)}M`;
-  return `GHS ${cap.toLocaleString()}`;
+  if (cap >= 1_000_000_000) return `${currency} ${(cap / 1_000_000_000).toFixed(2)}B`;
+  if (cap >= 1_000_000) return `${currency} ${(cap / 1_000_000).toFixed(2)}M`;
+  return `${currency} ${cap.toLocaleString()}`;
 }
 
 export function formatChange(change: number, pct: number): string {

@@ -4,9 +4,13 @@ import cors from "cors";
 import cron from "node-cron";
 import marketsRouter from "./routes/markets.router";
 import ngxRouter from "./routes/ngx.router";
+import nseRouter from "./routes/nse.router";
 import historyRouter from "./routes/history.router";
 import { fetchGseSnapshot, isGseOpen } from "./adapters/gse.adapter";
 import { fetchNgxSnapshot, isNgxOpen } from "./adapters/ngx.scraper";
+import { fetchNseSnapshot, isNseOpen } from "./adapters/nse.scraper";
+import { getRateLimitStatus } from "./adapters/scraper.client";
+import { cache } from "./cache/market.cache";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -17,6 +21,7 @@ app.use(express.json());
 // Routes
 app.use("/api/v1/markets/gse", marketsRouter);
 app.use("/api/v1/markets/ngx", ngxRouter);
+app.use("/api/v1/markets/nse", nseRouter);
 app.use("/api/v1/history", historyRouter);
 
 // Health
@@ -24,7 +29,13 @@ app.get("/health", (_, res) => {
   res.json({
     status: "ok",
     timestamp: new Date().toISOString(),
-    exchanges: ["GSE", "NGX"],
+    exchanges: ["GSE", "NGX", "NSE"],
+    cached_counts: {
+      GSE: cache.getGseSnapshot().tickers.length,
+      NGX: cache.getNgxSnapshot().tickers.length,
+      NSE: cache.getNseSnapshot().tickers.length,
+    },
+    rate_limits: getRateLimitStatus(),
     endpoints: [
       "/api/v1/markets/gse/live",
       "/api/v1/markets/gse/summary",
@@ -33,66 +44,93 @@ app.get("/health", (_, res) => {
       "/api/v1/markets/ngx/live",
       "/api/v1/markets/ngx/summary",
       "/api/v1/markets/ngx/movers",
+      "/api/v1/markets/nse/live",
+      "/api/v1/markets/nse/summary",
+      "/api/v1/markets/nse/movers",
       "/api/v1/history/gse/:symbol",
       "/api/v1/history/ngx/:symbol",
+      "/api/v1/history/nse/:symbol",
     ],
   });
 });
 
-// GSE: poll every 60 min during market hours
+// GSE (Ghana): poll every 60 min during market hours (10:00–15:00 UTC)
 cron.schedule("0 * * * *", async () => {
   if (!isGseOpen()) {
     console.log("[cron] GSE is closed. Skipping fetch.");
     return;
   }
   console.log("[cron] Polling GSE...");
-  try { await fetchGseSnapshot(); console.log("[cron] GSE updated."); }
-  catch (e) { console.error("[cron] GSE failed:", e); }
+  try {
+    await fetchGseSnapshot(true);
+    console.log("[cron] GSE updated.");
+  } catch (e) {
+    console.error("[cron] GSE failed:", e);
+  }
 });
 
-
-
-// NGX: poll every 60 min during market hours (offset by 5 min to avoid overlap)
+// NGX (Nigeria): poll every 60 min during market hours (offset by 5 min)
 cron.schedule("5 * * * *", async () => {
   if (!isNgxOpen()) {
     console.log("[cron] NGX is closed. Skipping fetch.");
     return;
   }
   console.log("[cron] Polling NGX...");
-  try { await fetchNgxSnapshot(); console.log("[cron] NGX updated."); }
-  catch (e) { console.error("[cron] NGX failed:", e); }
+  try {
+    await fetchNgxSnapshot(true);
+    console.log("[cron] NGX updated.");
+  } catch (e) {
+    console.error("[cron] NGX failed:", e);
+  }
 });
 
+// NSE (Kenya): poll every 60 min during market hours (06:00–12:00 UTC, offset by 10 min)
+cron.schedule("10 * * * *", async () => {
+  if (!isNseOpen()) {
+    console.log("[cron] NSE is closed. Skipping fetch.");
+    return;
+  }
+  console.log("[cron] Polling NSE...");
+  try {
+    await fetchNseSnapshot(true);
+    console.log("[cron] NSE updated.");
+  } catch (e) {
+    console.error("[cron] NSE failed:", e);
+  }
+});
 
-
-// Startup with retries
+// Startup with retries & staggered delays to respect Kwayisi rate limits
 async function bootstrap() {
   console.log("[startup] Fetching initial data...");
-  
-  // Retry logic: try up to 3 times with 2s delay
-  async function retryFetch(name: string, fn: () => Promise<any>, maxRetries = 3) {
+
+  async function retryFetch(name: string, fn: () => Promise<unknown>, maxRetries = 3) {
     for (let i = 0; i < maxRetries; i++) {
       try {
         await fn();
         console.log(`[startup] ${name} ready.`);
         return;
       } catch (err) {
-        console.error(`[startup] ${name} attempt ${i + 1} failed:`, String(err).slice(0, 100));
-        if (i < maxRetries - 1) await new Promise(r => setTimeout(r, 2000));
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[startup] ${name} attempt ${i + 1} failed:`, msg.slice(0, 160));
+        if (i < maxRetries - 1) {
+          await new Promise((r) => setTimeout(r, 4000 * (i + 1)));
+        }
       }
     }
     console.error(`[startup] ${name} failed after ${maxRetries} attempts.`);
   }
 
-  // Run sequentially with delays to prevent triggering rate limits
+  // Sequential startup; scraper.client also enforces per-host minimum spacing
   await retryFetch("GSE", () => fetchGseSnapshot());
-  await new Promise(r => setTimeout(r, 3000)); // 3s delay
+  await new Promise((r) => setTimeout(r, 3000));
   await retryFetch("NGX", () => fetchNgxSnapshot());
-  
+  await new Promise((r) => setTimeout(r, 3000));
+  await retryFetch("NSE", () => fetchNseSnapshot());
+
   console.log("[startup] Data initialization complete.");
 }
 
-bootstrap().catch(err => console.error("[startup] Bootstrap error:", err));
+bootstrap().catch((err) => console.error("[startup] Bootstrap error:", err));
 
 app.listen(PORT as number, "0.0.0.0", () => {
   console.log(`African Markets API → http://0.0.0.0:${PORT}`);

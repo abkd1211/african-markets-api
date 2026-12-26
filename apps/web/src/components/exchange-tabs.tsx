@@ -1,21 +1,25 @@
 "use client";
 
+import type { ExchangeCode } from "@/types/market";
+
 interface Props {
-  active: "GSE" | "NGX";
-  onChange: (exchange: "GSE" | "NGX") => void;
+  active: ExchangeCode;
+  onChange: (exchange: ExchangeCode) => void;
   gseStatus: "OPEN" | "CLOSED";
   ngxStatus: "OPEN" | "CLOSED";
+  nseStatus: "OPEN" | "CLOSED";
 }
 
-export function ExchangeTabs({ active, onChange, gseStatus, ngxStatus }: Props) {
+export function ExchangeTabs({ active, onChange, gseStatus, ngxStatus, nseStatus }: Props) {
   const tabs = [
     { id: "GSE" as const, label: "Ghana Stock Exchange", short: "GSE", status: gseStatus, flag: "🇬🇭" },
     { id: "NGX" as const, label: "Nigerian Exchange", short: "NGX", status: ngxStatus, flag: "🇳🇬" },
+    { id: "NSE" as const, label: "Nairobi Securities Exchange", short: "NSE", status: nseStatus, flag: "🇰🇪" },
   ];
 
   return (
     <div className="flex gap-2 flex-wrap">
-      {tabs.map(tab => {
+      {tabs.map((tab) => {
         const isActive = active === tab.id;
         const isOpen = tab.status === "OPEN";
         return (

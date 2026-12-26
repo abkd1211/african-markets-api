@@ -1,16 +1,16 @@
-import * as cheerio from "cheerio";
-import {
-  NgxSnapshot,
-  NgxTicker,
-  HistoricalData,
-  HistoricalDataPoint,
-} from "../types/market.types";
+import { NgxSnapshot, NgxTicker, HistoricalData } from "../types/market.types";
 import { cache } from "../cache/market.cache";
 import { fetchUrlWithScraperFallback } from "./scraper.client";
+import {
+  parseAfxTickerRows,
+  parseAfxPaginationUrls,
+  parseAfxMarketOverview,
+  parseHighchartsScript,
+  parseAfxHistoryTable,
+} from "./afx.parser";
 
 const AF_BASE = "https://afx.kwayisi.org";
-
-
+const inFlightHistory = new Map<string, Promise<HistoricalData>>();
 
 export function isNgxOpen(): boolean {
   const now = new Date();
@@ -19,162 +19,123 @@ export function isNgxOpen(): boolean {
   return day >= 1 && day <= 5 && mins >= 510 && mins < 810;
 }
 
-export async function fetchNgxSnapshot(): Promise<NgxSnapshot> {
+export async function fetchNgxSnapshot(force = false): Promise<NgxSnapshot> {
+  const open = isNgxOpen();
   const cached = cache.getNgxSnapshot();
-  if (cached && !cache.isNgxSnapshotStale()) return cached;
+  if (!force && cached.tickers.length > 0 && !cache.isNgxSnapshotStale(open)) {
+    return cached;
+  }
 
   console.log("[NGX] Starting fetch...");
   try {
-    const page1 = await fetchUrlWithScraperFallback(`${AF_BASE}/ngx/`, "text");
-    await new Promise((r) => setTimeout(r, 1500));
-    const page2 = await fetchUrlWithScraperFallback(`${AF_BASE}/ngx/?page=2`, "text");
+    const page1Url = `${AF_BASE}/ngx/`;
+    const page1 = await fetchUrlWithScraperFallback(page1Url, "text");
+    const page1Html = String(page1.body);
 
-    const html = String(page1.body) + String(page2.body);
-    const $ = cheerio.load(html);
-    const tickers: NgxTicker[] = [];
+    const overview = parseAfxMarketOverview(page1Html);
+    const bySymbol = new Map<string, NgxTicker>();
 
-    $("div.t table tbody tr").each((_, row) => {
-      const cells = $(row).find("td");
-      if (cells.length < 4) return;
+    for (const ticker of parseAfxTickerRows(page1Html, "NGN")) {
+      bySymbol.set(ticker.symbol, ticker);
+    }
 
-      const symbol = $(cells[0]).find("a").text().trim();
-      const name = $(cells[1]).find("a").text().trim();
-      const volumeText = $(cells[2]).text().trim().replace(/,/g, "");
-      const priceText = $(cells[3]).text().trim().replace(/,/g, "");
-      const changeText = $(cells[4])?.text().trim().replace(/,/g, "") ?? "0";
+    // Dynamically follow pagination (e.g., ?page=2); scraper.client handles host spacing
+    const nextPages = parseAfxPaginationUrls(page1Html, page1Url);
+    for (const pageUrl of nextPages) {
+      const pageRes = await fetchUrlWithScraperFallback(pageUrl, "text");
+      for (const ticker of parseAfxTickerRows(String(pageRes.body), "NGN")) {
+        bySymbol.set(ticker.symbol, ticker);
+      }
+    }
 
-      if (!symbol) return;
-      const price = parseFloat(priceText);
-      if (isNaN(price)) return;
-
-      const change = parseFloat(changeText.replace("+", "")) || 0;
-      const prevPrice = price - change;
-      const change_pct = prevPrice > 0 ? parseFloat(((change / prevPrice) * 100).toFixed(2)) : 0;
-
-      tickers.push({
-        symbol,
-        name: name || symbol,
-        price,
-        change,
-        change_pct,
-        volume: parseInt(volumeText, 10) || 0,
-        currency: "NGN",
-      });
-    });
-
-    const snapshot: NgxSnapshot = {
-      exchange: "NGX",
-      status: isNgxOpen() ? "OPEN" : "CLOSED",
-      last_updated: new Date().toISOString(),
-      tickers,
-    };
+    const tickers = [...bySymbol.values()];
 
     if (tickers.length > 0) {
+      const snapshot: NgxSnapshot = {
+        exchange: "NGX",
+        status: open ? "OPEN" : "CLOSED",
+        last_updated: new Date().toISOString(),
+        all_share_index: overview.all_share_index,
+        index_change_pct: overview.index_change_pct,
+        market_cap: overview.market_cap,
+        tickers,
+      };
       cache.setNgxSnapshot(snapshot);
+      console.log(`[NGX] Cached snapshot with ${tickers.length} tickers`);
       return snapshot;
     }
+
+    throw new Error("Parsed 0 tickers from Kwayisi NGX HTML");
   } catch (err) {
     console.error("[NGX] Fetch failed:", err instanceof Error ? err.message : String(err));
-    const cached = cache.getNgxSnapshot();
-    if (cached) return cached;
+    cache.recordFailure("snapshot:ngx");
+    const existing = cache.getNgxSnapshot();
+    if (existing.tickers.length > 0) {
+      console.log("[NGX] Returning stale snapshot on failure");
+      return existing;
+    }
+    throw err instanceof Error ? err : new Error(String(err));
   }
-  throw new Error("Failed to fetch NGX snapshot and no cache available");
 }
 
 export async function fetchNgxHistory(symbol: string): Promise<HistoricalData> {
-  const cached = cache.getNgxHistory(symbol);
+  const key = symbol.toUpperCase();
+  const cached = cache.getNgxHistory(key);
   if (cached) return cached;
 
-  try {
-    const slug = symbol.toLowerCase() === "asi" ? "" : symbol.toLowerCase();
-    const chartUrl = `${AF_BASE}/chart/ngx${slug ? "/" + slug : ""}`;
-    
-    const response = await fetchUrlWithScraperFallback(chartUrl, "text");
-    const js = String(response.body);
+  const existingPromise = inFlightHistory.get(key);
+  if (existingPromise) return existingPromise;
 
-    const points = parseHighchartsScript(js);
-    if (points.length > 0) {
-      const result: HistoricalData = {
-        symbol: symbol.toUpperCase(),
-        exchange: "NGX",
-        currency: "NGN",
-        data: points,
-      };
-      cache.setNgxHistory(symbol, result);
-      return result;
+  const task = (async (): Promise<HistoricalData> => {
+    try {
+      const slug = symbol.toLowerCase() === "asi" ? "" : symbol.toLowerCase();
+      const chartUrl = `${AF_BASE}/chart/ngx${slug ? "/" + slug : ""}`;
+
+      const response = await fetchUrlWithScraperFallback(chartUrl, "text");
+      const points = parseHighchartsScript(String(response.body));
+
+      if (points.length > 0) {
+        const result: HistoricalData = {
+          symbol: key,
+          exchange: "NGX",
+          currency: "NGN",
+          data: points,
+        };
+        cache.setNgxHistory(key, result);
+        return result;
+      }
+    } catch (err) {
+      console.error(`[NGX] History fetch failed for ${symbol}:`, err instanceof Error ? err.message : String(err));
+      const stale = cache.getStaleNgxHistory(key);
+      if (stale) return stale;
     }
-  } catch (err) {
-    console.error(`[NGX] History fetch failed for ${symbol}:`, err instanceof Error ? err.message : String(err));
-    const cached = cache.getNgxHistory(symbol);
-    if (cached) return cached;
-  }
 
-  try {
-    const pageUrl = `${AF_BASE}/ngx/${symbol.toLowerCase()}.html`;
-    const response = await fetchUrlWithScraperFallback(pageUrl, "text");
-    const html = String(response.body);
+    try {
+      const pageUrl = `${AF_BASE}/ngx/${symbol.toLowerCase()}.html`;
+      const response = await fetchUrlWithScraperFallback(pageUrl, "text");
+      const points = parseAfxHistoryTable(String(response.body));
 
-    const $ = cheerio.load(html);
-    const points: HistoricalDataPoint[] = [];
-
-    $("table[data-hist] tbody tr").each((_, row) => {
-      const cells = $(row).find("td");
-      if (cells.length < 3) return;
-
-      const dateText = $(cells[0]).text().trim();
-      const volumeText = $(cells[1]).text().trim().replace(/,/g, "");
-      const closeText = $(cells[2]).text().trim();
-
-      const close = parseFloat(closeText);
-      if (!dateText || isNaN(close)) return;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText)) return;
-
-      points.push({
-        date: dateText,
-        open: null,
-        high: null,
-        low: null,
-        close,
-        volume: parseInt(volumeText, 10) || null,
-      });
-    });
-
-    if (points.length > 0) {
-      const result: HistoricalData = {
-        symbol: symbol.toUpperCase(),
-        exchange: "NGX",
-        currency: "NGN",
-        data: points.sort((a, b) => a.date.localeCompare(b.date)),
-      };
-      cache.setNgxHistory(symbol, result);
-      return result;
+      if (points.length > 0) {
+        const result: HistoricalData = {
+          symbol: key,
+          exchange: "NGX",
+          currency: "NGN",
+          data: points,
+        };
+        cache.setNgxHistory(key, result);
+        return result;
+      }
+    } catch (err) {
+      console.error(`[NGX] HTML fallback failed for ${symbol}:`, err instanceof Error ? err.message : String(err));
+      const stale = cache.getStaleNgxHistory(key);
+      if (stale) return stale;
     }
-  } catch (err) {
-    console.error(`[NGX] HTML fallback failed for ${symbol}:`, err instanceof Error ? err.message : String(err));
-    const cached = cache.getNgxHistory(symbol);
-    if (cached) return cached;
-  }
 
-  throw new Error(`No data found for NGX symbol: ${symbol}`);
-}
+    throw new Error(`No data found for NGX symbol: ${symbol}`);
+  })().finally(() => {
+    inFlightHistory.delete(key);
+  });
 
-function parseHighchartsScript(js: string): HistoricalDataPoint[] {
-  const points: HistoricalDataPoint[] = [];
-  const dataMatch = js.match(/data:\[(\[d\([^\]]+\].*?)\]\}/s) ||
-                    js.match(/data:\[([\s\S]+?)\]\s*\}\s*\]/);
-
-  if (!dataMatch) return points;
-
-  const rawPairs = dataMatch[1];
-  const pairRegex = /\[d\("(\d{4}-\d{2}-\d{2})"\)\s*,\s*([\d.]+)\]/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = pairRegex.exec(rawPairs)) !== null) {
-    const date = match[1];
-    const close = parseFloat(match[2]);
-    if (!date || isNaN(close)) continue;
-    points.push({ date, open: null, high: null, low: null, close, volume: null });
-  }
-
-  return points.sort((a, b) => a.date.localeCompare(b.date));
+  inFlightHistory.set(key, task);
+  return task;
 }

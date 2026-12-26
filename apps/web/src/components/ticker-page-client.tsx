@@ -2,7 +2,7 @@
 import { useState, useCallback } from "react";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import type { HistoricalData, CompanyProfile } from "@/types/market";
+import type { ExchangeCode, HistoricalData, CompanyProfile } from "@/types/market";
 import { PriceChart } from "./price-chart";
 import { ThemeToggle } from "./theme-toggle";
 import { api } from "@/lib/api";
@@ -12,33 +12,46 @@ type Range = "1M" | "3M" | "6M" | "1Y" | "All";
 
 interface Props {
   symbol: string;
-  exchange: "GSE" | "NGX";
+  exchange: ExchangeCode;
   initialHistory: HistoricalData;
   initialProfile: CompanyProfile | null;
 }
+
+const EXCHANGE_CURRENCIES: Record<ExchangeCode, string> = {
+  GSE: "GHS",
+  NGX: "NGN",
+  NSE: "KES",
+};
 
 export function TickerPageClient({ symbol, exchange, initialHistory, initialProfile }: Props) {
   const [history, setHistory] = useState(initialHistory);
   const [loading, setLoading] = useState(false);
 
-  const currency = exchange === "GSE" ? "GHS" : "NGN";
+  const currency = EXCHANGE_CURRENCIES[exchange] ?? "GHS";
   const latest = history.data[history.data.length - 1];
   const prev = history.data[history.data.length - 2];
   const change = latest && prev ? latest.close - prev.close : null;
   const changePct = prev && change != null ? (change / prev.close) * 100 : null;
   const isUp = change != null && change >= 0;
 
-  const handleRangeChange = useCallback(async (range: Range) => {
-    setLoading(true);
-    try {
-      const data = exchange === "GSE"
-        ? await api.gse.history(symbol.toLowerCase(), range)
-        : await api.ngx.history(symbol.toLowerCase(), range);
-      setHistory(data);
-    } finally {
-      setLoading(false);
-    }
-  }, [symbol, exchange]);
+  const handleRangeChange = useCallback(
+    async (range: Range) => {
+      setLoading(true);
+      try {
+        const slug = symbol.toLowerCase();
+        const data =
+          exchange === "GSE"
+            ? await api.gse.history(slug, range)
+            : exchange === "NGX"
+            ? await api.ngx.history(slug, range)
+            : await api.nse.history(slug, range);
+        setHistory(data);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [symbol, exchange]
+  );
 
   return (
     <div className="min-h-screen" style={{ background: "var(--bg-primary)" }}>
@@ -81,8 +94,10 @@ export function TickerPageClient({ symbol, exchange, initialHistory, initialProf
             {initialProfile?.company.full_name ?? symbol}
           </p>
           <div className="flex items-end gap-3 flex-wrap">
-            <h1 className="text-4xl font-semibold tabular tracking-tight"
-              style={{ color: "var(--text-primary)" }}>
+            <h1
+              className="text-4xl font-semibold tabular tracking-tight"
+              style={{ color: "var(--text-primary)" }}
+            >
               {latest ? formatPrice(latest.close, currency) : "—"}
             </h1>
             {change != null && changePct != null && (
@@ -93,7 +108,9 @@ export function TickerPageClient({ symbol, exchange, initialHistory, initialProf
                   background: isUp ? "var(--green-bg)" : "var(--red-bg)",
                 }}
               >
-                {isUp ? "+" : ""}{change.toFixed(2)} ({isUp ? "+" : ""}{changePct.toFixed(2)}%)
+                {isUp ? "+" : ""}
+                {change.toFixed(2)} ({isUp ? "+" : ""}
+                {changePct.toFixed(2)}%)
               </span>
             )}
           </div>
@@ -121,26 +138,36 @@ export function TickerPageClient({ symbol, exchange, initialHistory, initialProf
         {/* Stats grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            ["Market Cap", initialProfile ? formatMarketCap(initialProfile.market_cap) : "—"],
-            ["Shares Out.", initialProfile?.shares_outstanding
-              ? formatVolume(initialProfile.shares_outstanding)
-              : "—"],
-            ["EPS", initialProfile?.eps != null
-              ? `${currency} ${initialProfile.eps.toFixed(2)}`
-              : "—"],
-            ["DPS", initialProfile?.dps != null
-              ? `${currency} ${initialProfile.dps.toFixed(2)}`
-              : "—"],
+            ["Market Cap", initialProfile ? formatMarketCap(initialProfile.market_cap, currency) : "—"],
+            [
+              "Shares Out.",
+              initialProfile?.shares_outstanding
+                ? formatVolume(initialProfile.shares_outstanding)
+                : "—",
+            ],
+            [
+              "EPS",
+              initialProfile?.eps != null ? `${currency} ${initialProfile.eps.toFixed(2)}` : "—",
+            ],
+            [
+              "DPS",
+              initialProfile?.dps != null ? `${currency} ${initialProfile.dps.toFixed(2)}` : "—",
+            ],
           ].map(([label, value]) => (
             <div
               key={label}
               className="rounded-xl border p-4"
               style={{ background: "var(--bg-secondary)", borderColor: "var(--border-subtle)" }}
             >
-              <p className="text-xs uppercase tracking-widest font-medium mb-1"
-                style={{ color: "var(--text-tertiary)" }}>{label}</p>
-              <p className="text-lg font-semibold tabular"
-                style={{ color: "var(--text-primary)" }}>{value}</p>
+              <p
+                className="text-xs uppercase tracking-widest font-medium mb-1"
+                style={{ color: "var(--text-tertiary)" }}
+              >
+                {label}
+              </p>
+              <p className="text-lg font-semibold tabular" style={{ color: "var(--text-primary)" }}>
+                {value}
+              </p>
             </div>
           ))}
         </div>
@@ -151,23 +178,31 @@ export function TickerPageClient({ symbol, exchange, initialHistory, initialProf
             className="rounded-2xl border p-5 sm:p-6 space-y-4"
             style={{ background: "var(--bg-secondary)", borderColor: "var(--border)" }}
           >
-            <h2 className="text-sm font-semibold uppercase tracking-widest"
-              style={{ color: "var(--text-tertiary)" }}>Company</h2>
+            <h2
+              className="text-sm font-semibold uppercase tracking-widest"
+              style={{ color: "var(--text-tertiary)" }}
+            >
+              Company
+            </h2>
             <div className="flex flex-wrap gap-2">
               {initialProfile.company.sector && (
-                <span className="text-xs px-2.5 py-1 rounded-full border"
-                  style={{ color: "var(--text-secondary)", borderColor: "var(--border)" }}>
+                <span
+                  className="text-xs px-2.5 py-1 rounded-full border"
+                  style={{ color: "var(--text-secondary)", borderColor: "var(--border)" }}
+                >
                   {initialProfile.company.sector}
                 </span>
               )}
               {initialProfile.company.industry && (
-                <span className="text-xs px-2.5 py-1 rounded-full"
-                  style={{ background: "var(--gold-glow)", color: "var(--gold)" }}>
+                <span
+                  className="text-xs px-2.5 py-1 rounded-full"
+                  style={{ background: "var(--gold-glow)", color: "var(--gold)" }}
+                >
                   {initialProfile.company.industry}
                 </span>
               )}
             </div>
-            
+
             {initialProfile.company.website && (
               <a
                 href={`https://${initialProfile.company.website}`}

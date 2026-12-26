@@ -1,19 +1,19 @@
 import { Router, Request, Response } from "express";
 import { fetchGseHistory } from "../adapters/gse.scraper";
 import { fetchNgxHistory } from "../adapters/ngx.scraper";
+import { fetchNseHistory } from "../adapters/nse.scraper";
 
 const router = Router();
 
-// GET /api/v1/history/gse/:symbol?range=1M|3M|1Y|all
+// GET /api/v1/history/gse/:symbol?range=1M|3M|6M|1Y|all
 router.get("/gse/:symbol", async (req: Request, res: Response) => {
   try {
     const symbol = req.params.symbol as string;
     const range = (req.query.range as string) || "1Y";
-    
-    // Handle index request specifically if needed, or just let scraper handle it
+
     const normalizedSymbol = symbol.toLowerCase() === "gse-ci" ? "gse-ci" : symbol;
-    
-    const history = await fetchGseHistory(normalizedSymbol as string);
+
+    const history = await fetchGseHistory(normalizedSymbol);
     const filtered = filterByRange(history.data, range);
     res.json({ ...history, data: filtered, range });
   } catch (err) {
@@ -21,16 +21,31 @@ router.get("/gse/:symbol", async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/v1/history/ngx/:symbol?range=1M|3M|1Y|all
+// GET /api/v1/history/ngx/:symbol?range=1M|3M|6M|1Y|all
 router.get("/ngx/:symbol", async (req: Request, res: Response) => {
   try {
     const symbol = req.params.symbol as string;
     const range = (req.query.range as string) || "1Y";
-    
-    // Handle index request specifically if needed (ASI)
+
     const normalizedSymbol = symbol.toLowerCase() === "asi" ? "asi" : symbol;
-    
-    const history = await fetchNgxHistory(normalizedSymbol as string);
+
+    const history = await fetchNgxHistory(normalizedSymbol);
+    const filtered = filterByRange(history.data, range);
+    res.json({ ...history, data: filtered, range });
+  } catch (err) {
+    res.status(404).json({ error: "Historical data not found", symbol: req.params.symbol });
+  }
+});
+
+// GET /api/v1/history/nse/:symbol?range=1M|3M|6M|1Y|all
+router.get("/nse/:symbol", async (req: Request, res: Response) => {
+  try {
+    const symbol = req.params.symbol as string;
+    const range = (req.query.range as string) || "1Y";
+
+    const normalizedSymbol = symbol.toLowerCase() === "nasi" ? "nasi" : symbol;
+
+    const history = await fetchNseHistory(normalizedSymbol);
     const filtered = filterByRange(history.data, range);
     res.json({ ...history, data: filtered, range });
   } catch (err) {
@@ -58,7 +73,7 @@ function filterByRange(
   }
 
   const cutoffStr = cutoff.toISOString().split("T")[0];
-  return data.filter(d => d.date >= cutoffStr);
+  return data.filter((d) => d.date >= cutoffStr);
 }
 
 export default router;
